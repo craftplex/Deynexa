@@ -112,6 +112,7 @@ class FocentraIntegrationManager(
 
     suspend fun syncSessions(): Int {
         return withContext(Dispatchers.IO) {
+            refreshStatus()
             if (!_integrationStatus.value.isConnected) {
                 return@withContext 0
             }
@@ -120,6 +121,7 @@ class FocentraIntegrationManager(
             try {
                 val uri = Uri.parse("content://$FOCENTRA_AUTHORITY/sessions")
                 val cursor = context.contentResolver.query(uri, null, null, null, null)
+                    ?: throw IllegalStateException("Focentra returned no session cursor")
 
                 cursor?.use { c ->
                     val idCol = c.getColumnIndex("sessionId")

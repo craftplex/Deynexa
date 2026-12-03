@@ -10,6 +10,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+internal fun readFocentraSessionId(intent: Intent): String? =
+    when (val sessionId = intent.extras?.get("sessionId")) {
+        is String -> sessionId.takeIf { it.isNotBlank() }
+        is Number -> sessionId.toString()
+        else -> null
+    }
+
 class FocentraEventReceiver : BroadcastReceiver() {
     companion object {
         private const val TAG = "FocentraEventReceiver"
@@ -21,7 +28,7 @@ class FocentraEventReceiver : BroadcastReceiver() {
             val app = context.applicationContext as? DaynexaApplication ?: return
             val manager = app.focentraIntegrationManager
 
-            val sessionId = intent.getStringExtra("sessionId") ?: return
+            val sessionId = readFocentraSessionId(intent) ?: return
             val subject = intent.getStringExtra("subject") ?: "Study Session"
             val topic = intent.getStringExtra("topic") ?: ""
             val startTime = intent.getLongExtra("startTime", System.currentTimeMillis())
@@ -45,8 +52,15 @@ class FocentraEventReceiver : BroadcastReceiver() {
 
             Log.d(TAG, "Received Focentra session completed: $sessionId")
 
+            val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
-                manager.insertOrUpdateSession(entity)
+                try {
+                    manager.insertOrUpdateSession(entity)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to save Focentra session: $sessionId", e)
+                } finally {
+                    pendingResult.finish()
+                }
             }
         }
     }

@@ -60,7 +60,8 @@
 
         <receiver
             android:name=".ui.receivers.FocentraEventReceiver"
-            android:exported="true">
+            android:exported="true"
+            android:permission="com.focentra.permission.READ_SESSIONS">
             <intent-filter>
                 <action android:name="com.focentra.ACTION_SESSION_COMPLETED" />
             </intent-filter>

@@ -276,6 +276,7 @@ daynexa/
    gradle :app:assembleRelease
    ```
    *The generated APK will be available at:* `app/build/outputs/apk/release/app-release.apk`
+   *A signed, installable release requires `KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`, and `KEY_ALIAS` to be configured in the build environment.*
 
 ---
 
@@ -284,7 +285,7 @@ daynexa/
 Daynexa includes an automated **GitHub Actions CI/CD pipeline** located at [`.github/workflows/android.yml`](.github/workflows/android.yml):
 
 ```
-Developer Push / Pull Request
+Pull Request
               ↓
 GitHub Actions (Ubuntu Latest)
               ↓
@@ -292,10 +293,20 @@ Setup JDK 17 & Android SDK Tools
               ↓
 Run Unit Tests (:app:testDebugUnitTest)
               ↓
-Build Signed Release APK (:app:assembleRelease)
+Build Debug APK for review
               ↓
-Publish GitHub Release & Upload APK Artifact
+Push to `main`
+              ↓
+Run Unit Tests (:app:testDebugUnitTest)
+              ↓
+Require release signing secrets
+              ↓
+Build Signed Production APK (:app:assembleRelease)
+              ↓
+Upload APK to Actions Artifacts and GitHub Releases
 ```
+
+Release builds intentionally fail when signing secrets are unavailable; they never fall back to publishing a debug APK.
 
 ---
 

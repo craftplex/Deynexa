@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [4.0.2] - 2026-12-03
+
+### Fixed
+- Fixed Focentra's numeric session IDs being rejected by Deynexa's completion-broadcast receiver.
+- Kept asynchronous session saves alive until completion and limited the exported receiver to Focentra-authorized senders.
+- Fixed the first manual Focentra sync after connecting by refreshing the integration status before checking it.
+- Failed syncs no longer record a successful sync time when Focentra returns no session cursor.
+
+### Release
+- Added a signed production APK release pipeline; release builds now fail instead of publishing a debug APK when signing is unavailable.
+
 ## [0.6.0] - 2026-08-29
 
 ### Added
