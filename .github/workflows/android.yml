@@ -3,8 +3,6 @@ name: Android CI/CD
 on:
   push:
     branches: [ "main" ]
-    tags:
-      - 'v*'
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -55,26 +53,28 @@ jobs:
         run: ./gradlew clean --no-daemon
 
       - name: Prepare Signing Keystore
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        if: github.ref == 'refs/heads/main'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
-            KEYSTORE_PATH="$GITHUB_WORKSPACE/daynexa-release.jks"
-            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-            if test -s "$KEYSTORE_PATH"; then
-              echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-              echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
-              echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
-              echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-              echo "Signing keystore prepared successfully."
-            fi
-          else
-            echo "Signing secrets not present. Will fall back to assembleDebug or unsigned build."
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+            echo "::error::Release signing secrets are incomplete; refusing to publish an unsigned or debug APK."
+            exit 1
           fi
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/daynexa-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          if ! test -s "$KEYSTORE_PATH"; then
+            echo "::error::The release keystore could not be decoded."
+            exit 1
+          fi
+          echo "KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "Signing keystore prepared successfully."
 
       - name: Run Unit Tests
         env:
@@ -91,47 +91,44 @@ jobs:
           KEY_PASSWORD: ${{ env.KEY_PASSWORD }}
           KEY_ALIAS: ${{ env.KEY_ALIAS }}
         run: |
-          if [ -n "$KEYSTORE_PATH" ]; then
-            echo "Keystore found. Building Release APK..."
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            if [ -z "$KEYSTORE_PATH" ]; then
+              echo "::error::A signed release APK is required on main."
+              exit 1
+            fi
             ./gradlew :app:assembleRelease --no-daemon --stacktrace
+            APK_PATH=$(find app/build/outputs/apk/release -type f -name "*.apk" | head -n 1)
+            BUILD_TYPE="release"
           else
-            echo "No Keystore found. Building Debug APK..."
             ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            APK_PATH=$(find app/build/outputs/apk/debug -type f -name "*.apk" | head -n 1)
+            BUILD_TYPE="debug"
           fi
+          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
+            echo "::error::No APK found in build outputs"
+            exit 1
+          fi
+          echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+          echo "BUILD_TYPE=$BUILD_TYPE" >> "$GITHUB_ENV"
 
       - name: Extract App Version
         id: extract-version
         run: |
           VER_NAME=$(grep "versionName =" app/build.gradle.kts | head -n 1 | awk -F '"' '{print $2}')
-          if [ -z "$VER_NAME" ]; then
-            echo "::error::Could not extract versionName from app/build.gradle.kts"
-            exit 1
-          fi
-          if [[ "$GITHUB_REF" == refs/tags/v* && "$GITHUB_REF_NAME" != "v$VER_NAME" ]]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match app version v$VER_NAME"
+          VER_CODE=$(grep "versionCode =" app/build.gradle.kts | head -n 1 | awk '{print $3}')
+          if [ -z "$VER_NAME" ] || [ -z "$VER_CODE" ]; then
+            echo "::error::Could not extract app version from app/build.gradle.kts"
             exit 1
           fi
           echo "APP_VERSION=$VER_NAME" >> $GITHUB_ENV
-          echo "Extracted App Version: $VER_NAME"
+          echo "APP_VERSION_CODE=$VER_CODE" >> $GITHUB_ENV
+          echo "Extracted App Version: $VER_NAME ($VER_CODE)"
 
       - name: Locate & Prepare Release Artifact
         id: prepare-apk
         run: |
-          if [ -n "${{ env.KEYSTORE_PATH }}" ]; then
-            APK_PATH=$(find app/build/outputs/apk/release -type f -name "*.apk" | head -n 1)
-            BUILD_TYPE="release"
-          else
-            APK_PATH=$(find app/build/outputs/apk/debug -type f -name "*.apk" | head -n 1)
-            BUILD_TYPE="debug"
-          fi
-
-          if [ -z "$APK_PATH" ] || [ ! -f "$APK_PATH" ]; then
-            echo "::error::No APK found in build outputs"
-            exit 1
-          fi
-          
-          FINAL_NAME="Daynexa-v${{ env.APP_VERSION }}-${BUILD_TYPE}.apk"
-          echo "Found APK at: $APK_PATH -> Copying to $FINAL_NAME"
+          FINAL_NAME="Daynexa-v${{ env.APP_VERSION }}-${{ env.BUILD_TYPE }}.apk"
+          echo "Copying $APK_PATH to $FINAL_NAME"
           cp "$APK_PATH" "$FINAL_NAME"
           echo "apk_path=$FINAL_NAME" >> "$GITHUB_OUTPUT"
           echo "build_type=$BUILD_TYPE" >> "$GITHUB_OUTPUT"
@@ -145,24 +142,23 @@ jobs:
           retention-days: 30
 
       - name: Create or Update GitHub Release
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           name: "v${{ env.APP_VERSION }}"
           tag_name: "v${{ env.APP_VERSION }}"
+          target_commitish: ${{ github.sha }}
           files: ${{ steps.prepare-apk.outputs.apk_path }}
           draft: false
           prerelease: false
           body: |
             ### Daynexa v${{ env.APP_VERSION }}
 
-            Welcome to major release **v${{ env.APP_VERSION }}** of **Daynexa** — Build Better Days!
+            Production release for Android.
 
-            #### Enterprise Grade Backup & Restore Highlights
-            - **Data Completeness:** Complete backup of database, routine execution logs, settings preferences, diagnostic app classifications, and Focentra focus sessions.
-            - **Integrity & Safety:** SHA-256 Checksum validation & schema verification to prevent file corruption.
-            - **Flexible Import/Export:** Dual support for File System Picker (.daynexa / .json) AND Clipboard Copy/Paste with direct JSON Text input.
-            - **Major Upgrade:** Upgraded to Android app version **4.0.0** (version code **34**).
+            - Version: **${{ env.APP_VERSION }}**
+            - Version code: **${{ env.APP_VERSION_CODE }}**
+            - Fixed Focentra session sync and publishes a signed APK.
 
             #### Installation Instructions
             1. Download **`${{ steps.prepare-apk.outputs.apk_path }}`** below.
