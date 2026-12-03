@@ -1,13 +1,6 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <!-- Clean single-color icon foreground: stylized modern "D" checkmark logo in crisp white -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M38,28 C38,28 58,28 66,28 C76,28 82,34 82,44 C82,54 82,54 82,64 C82,74 76,80 66,80 C58,80 38,80 38,80 L38,28 Z M46,36 L46,72 L64,72 C71,72 74,68 74,62 L74,46 C74,40 71,36 64,36 L46,36 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M50,53 L56,59 L68,47 L72,51 L56,67 L46,57 Z" />
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:viewportWidth="512" android:viewportHeight="512" android:width="108dp" android:height="108dp">
+<path android:pathData="M0 0H512V512H0V0Z" android:fillColor="#111827"/>
+<path android:pathData="M132 116H196V396H132V116Z" android:fillColor="#F8FAFC"/>
+<path android:pathData="M228 116H252C333.738 116 400 182.262 400 264C400 345.738 333.738 412 252 412H228V348H252C298.392 348 336 310.392 336 264C336 217.608 298.392 180 252 180H228V116Z" android:fillColor="#F8FAFC"/>
+<path android:pathData="M290 264A34 34 0 0 1 222 264A34 34 0 0 1 290 264Z" android:fillColor="#2563EB"/>
 </vector>
